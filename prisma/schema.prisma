@@ -1,0 +1,120 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum CaseSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CasePriority {
+  P1
+  P2
+  P3
+  P4
+}
+
+enum CaseStatus {
+  NEW
+  TRIAGE
+  IN_PROGRESS
+  ESCALATED
+  CLOSED
+  FALSE_POSITIVE
+}
+
+enum SLASStatus {
+  WITHIN_SLA
+  AT_RISK
+  BREACHED
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String?
+  password  String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Kolom untuk 2FA
+  loginToken          String?   @unique
+  loginTokenExpiresAt DateTime?
+
+  // Relation to Case
+  cases Case[] @relation("CaseAssignedTo")
+}
+
+model IOC {
+  id               Int      @id @default(autoincrement())
+  indicator        String   @db.VarChar(255)
+  description      String?  @db.Text
+  verdictMalicious Int      @default(0)
+  fortinet         String?  @db.VarChar(100)
+  kaspersky        String?  @db.VarChar(100)
+  eset             String?  @db.VarChar(100)
+  userId           Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relation to ThreadCase
+  cases ThreadCase[] @relation("CaseToIOCs")
+
+  @@map("ioc")
+}
+
+model ThreadCase {
+  id                Int      @id @default(autoincrement())
+  title             String
+  malware           String?
+  date              DateTime
+  description       String   @db.Text
+  impacted_os       String?
+  impacted_services String?
+  mitre_techniques  Json? // Storing as JSON
+  mitigation        String?  @db.Text
+  reference_url     String?
+
+  // Many-to-many relation with IOC
+  iocs IOC[] @relation("CaseToIOCs")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("thread_case")
+}
+
+model Case {
+  id           Int          @id @default(autoincrement())
+  title        String
+  description  String       @db.Text
+  severity     CaseSeverity @default(MEDIUM)
+  priority     CasePriority @default(P3)
+  status       CaseStatus   @default(NEW)
+  slaStatus    SLASStatus   @default(WITHIN_SLA)
+  category     String
+  source       String
+  responsible  String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  // Relation to User
+  assignedToId Int?
+  assignedTo   User?        @relation("CaseAssignedTo", fields: [assignedToId], references: [id])
+
+  @@map("case")
+}
